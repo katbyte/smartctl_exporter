@@ -586,4 +586,8 @@ var (
 		},
 		nil,
 	)
+
+	// More from the same log: the medium scans a SAS disk has run and how far the current scan has got.
+	metricSCSIBackgroundMediumScansTotal  = prometheus.NewDesc("smartctl_scsi_background_medium_scans_total", "Number of SCSI background medium scans performed", []string{"device"}, nil)
+	metricSCSIBackgroundScanProgressRatio = prometheus.NewDesc("smartctl_scsi_background_scan_progress_ratio", "How far the current SCSI background scan has got, from 0 to 1", []string{"device"}, nil)
 )

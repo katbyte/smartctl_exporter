@@ -135,6 +135,7 @@ func (smart *SMARTctl) Collect() {
 		smart.mineSCSIRatedCycles()
 		smart.mineSCSIErrorCorrections()
 		smart.mineSCSIBackgroundScan()
+		smart.mineSCSIBackgroundScanProgress()
 		smart.mineSCSIExtendedSelfTestSeconds()
 		smart.mineSCSIErrorCounterLog()
 		smart.mineSCSIBytesRead()
@@ -1161,5 +1162,18 @@ func (smart *SMARTctl) mineSCSIBackgroundScan() {
 			fmt.Sprintf("0x%x", k.senseKey),
 			strconv.FormatInt(k.reassignStatus, 10),
 		)
+	}
+}
+
+// mineSCSIBackgroundScanProgress sends how many background medium scans the disk has run and how far the current scan has got. smartctl writes
+// the progress as a percentage with a sign ("0.00%"), sent here as a ratio. Each is left off for a disk that does not report it.
+func (smart *SMARTctl) mineSCSIBackgroundScanProgress() {
+	status := smart.json.Get("scsi_background_scan.status")
+	if value := status.Get("number_medium_scans_performed"); value.Exists() {
+		smart.ch <- prometheus.MustNewConstMetric(metricSCSIBackgroundMediumScansTotal, prometheus.CounterValue, value.Float(), smart.device.device)
+	}
+
+	if progress, err := strconv.ParseFloat(strings.TrimSuffix(status.Get("scan_progress").String(), "%"), 64); err == nil {
+		smart.ch <- prometheus.MustNewConstMetric(metricSCSIBackgroundScanProgressRatio, prometheus.GaugeValue, progress/100, smart.device.device)
 	}
 }
