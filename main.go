@@ -90,6 +90,7 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricDeviceSmartStatus
 	ch <- metricDeviceExitStatus
 	ch <- metricDeviceScrapeSuccess
+	ch <- metricDeviceAsleep
 	ch <- metricDeviceState
 	ch <- metricDeviceStatistics
 	ch <- metricDeviceErrorLogCount
@@ -150,6 +151,15 @@ func (i *SMARTctlManagerCollector) Collect(ch chan<- prometheus.Metric) {
 			}
 			ch <- prometheus.MustNewConstMetric(metricDeviceScrapeSuccess, prometheus.GaugeValue, success, device.Label)
 		}
+
+		if asleep, found := deviceAsleep.Load(device); found {
+			value := 0.0
+			if asleep.(bool) {
+				value = 1
+			}
+			ch <- prometheus.MustNewConstMetric(metricDeviceAsleep, prometheus.GaugeValue, value, device.Label)
+		}
+
 		json := readData(i.logger, device)
 		if json.Exists() {
 			info.SetJSON(json)

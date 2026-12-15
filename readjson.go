@@ -115,6 +115,16 @@ var deviceScrapeOk sync.Map
 func scrapeFailed(device Device) {
 	jsonCache.Delete(device)
 	deviceScrapeOk.Store(device, false)
+	deviceAsleep.Delete(device)
+}
+
+// Whether each device was asleep at its last read: true while smartctl only says the disk is spun down, false once it gives readings again.
+// Nothing is kept for a device whose read failed, since a disk that did not answer is not known to be either.
+var deviceAsleep sync.Map
+
+// saysAsleep is whether smartctl left the disk alone because it is spun down: that is its exit status 2 with no error in the answer.
+func saysAsleep(json gjson.Result) bool {
+	return json.Get("smartctl.exit_status").Int()&(1<<1) != 0
 }
 
 // Get json from smartctl and parse it
@@ -141,8 +151,11 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	if rcOk && jsonOk {
 		jsonCache.Store(device, JSONCache{JSON: json, LastCollect: time.Now()})
 		deviceScrapeOk.Store(device, true)
+		deviceAsleep.Store(device, false)
 	} else if !jsonOk {
 		scrapeFailed(device)
+	} else if saysAsleep(json) {
+		deviceAsleep.Store(device, true)
 	}
 	// rc not ok without a json error is a device in standby/low-power mode: keep
 	// the previous state as before.
