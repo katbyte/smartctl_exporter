@@ -136,8 +136,45 @@ smartctl_scsi_sas_phy_loss_of_dword_sync_total{device="sdj",phy="1",port="2"} 0
 		"smartctl_scsi_sas_phy_loss_of_dword_sync_total"); err != nil {
 		t.Error(err)
 	}
-	if n := testutil.CollectAndCount(c); n != 8 {
-		t.Errorf("expected 8 series (2 phys x 4 counters), got %d", n)
+	if n := testutil.CollectAndCount(c); n != 12 {
+		t.Errorf("expected 12 series (2 phys x 4 counters, info and link rate), got %d", n)
+	}
+}
+
+func TestSCSISasPhyLink(t *testing.T) {
+	infoHelp := "# HELP smartctl_scsi_sas_phy_info Always 1. A phy on one of the disk's SAS ports, its address and what is on the other end of its link\n# TYPE smartctl_scsi_sas_phy_info gauge\n"
+	rateHelp := "# HELP smartctl_scsi_sas_phy_link_rate_bits_per_second Speed the phy's link came up at, in bits per second: 1.5, 3, 6, 12 or 22.5 Gbps, or 0 with no link\n# TYPE smartctl_scsi_sas_phy_link_rate_bits_per_second gauge\n"
+
+	saved, err := os.ReadFile("testdata/scsi-null-SEAGATE_ST8000NM014A-sdj-sasphy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name     string
+		json     string
+		expected string
+	}{
+		// Real dual-port drive: port 1 linked at 12 Gbps, port 2 unconnected. Its addresses were replaced when it was saved.
+		{"saved disk", string(saved), infoHelp + `smartctl_scsi_sas_phy_info{attached_device_type="SAS or SATA device",attached_sas_address="1234567890abcdef",device="sdj",phy="0",port="1",sas_address="1234567890abcdef"} 1
+smartctl_scsi_sas_phy_info{attached_device_type="no device attached",attached_sas_address="1234567890abcdef",device="sdj",phy="1",port="2",sas_address="1234567890abcdef"} 1
+` + rateHelp + `smartctl_scsi_sas_phy_link_rate_bits_per_second{device="sdj",phy="0",port="1"} 1.2e+10
+smartctl_scsi_sas_phy_link_rate_bits_per_second{device="sdj",phy="1",port="2"} 0
+`},
+		// Addresses lose their 0x and case, a fractional speed is read whole, and a phy with nothing attached keeps its address of 0.
+		{"made-up disk", sasPhyJSON("scsi", `"scsi_sas_port_0": {"relative_target_port_id": 1, "phy_0": {"identifier": 0, "sas_address": "0x5000CCA000000001", "attached_sas_address": "0x0", "attached_device_type": "no device attached", "negotiated_logical_link_rate": "phy enabled; 22.5 Gbps"}}`), infoHelp + `smartctl_scsi_sas_phy_info{attached_device_type="no device attached",attached_sas_address="0",device="sdj",phy="0",port="1",sas_address="5000cca000000001"} 1
+` + rateHelp + `smartctl_scsi_sas_phy_link_rate_bits_per_second{device="sdj",phy="0",port="1"} 2.25e+10
+`},
+		// A phy that reports neither gets neither.
+		{"no address or rate", sasPhyJSON("scsi", `"scsi_sas_port_0": {"relative_target_port_id": 1, "phy_0": {"identifier": 0, "invalid_dword_count": 1}}`), ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := testutil.CollectAndCompare(sasPhyCollector{json: tt.json}, strings.NewReader(tt.expected), "smartctl_scsi_sas_phy_info", "smartctl_scsi_sas_phy_link_rate_bits_per_second"); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
 
