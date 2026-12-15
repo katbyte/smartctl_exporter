@@ -99,6 +99,8 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricSCSIBackgroundScansTotal
 	ch <- metricSCSIBackgroundScanResults
 	ch <- metricSCSIBackgroundScanLatestResultPowerOnSeconds
+	ch <- metricSCSIBackgroundMediumScansTotal
+	ch <- metricSCSIBackgroundScanProgressRatio
 }
 
 // Collect is called by the Prometheus registry when collecting metrics.
