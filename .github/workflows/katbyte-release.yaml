@@ -19,7 +19,7 @@ permissions:
 jobs:
   tests:
     if: github.event_name == 'push'
-    uses: ./.github/workflows/katbyte-tests.yaml
+    uses: $/.github/workflows/katbyte-tests.yaml
 
   goreleaser:
     needs: tests
