@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"github.com/prometheus/common/version"
 	"github.com/prometheus/exporter-toolkit/web"
 	webflag "github.com/prometheus/exporter-toolkit/web/kingpinflag"
+	"github.com/tidwall/gjson"
 )
 
 // Device
@@ -70,6 +72,7 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricDeviceRotationRate
 	ch <- metricDeviceTemperature
 	ch <- metricDevicePowerCycleCount
+	ch <- metricDeviceUnsafeShutdowns
 	ch <- metricDevicePercentageUsed
 	ch <- metricDeviceAvailableSpare
 	ch <- metricDeviceAvailableSpareThreshold
@@ -78,15 +81,42 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricDeviceNumErrLogEntries
 	ch <- metricDeviceBytesRead
 	ch <- metricDeviceBytesWritten
+	ch <- metricDeviceWarningTemperature
+	ch <- metricDeviceCriticalTemperature
+	ch <- metricDeviceControllerBusyTimeSeconds
+	ch <- metricDeviceHostReadCommands
+	ch <- metricDeviceHostWriteCommands
+	ch <- metricDeviceNamespaceUtilizationBytes
 	ch <- metricDeviceSmartStatus
 	ch <- metricDeviceExitStatus
+	ch <- metricDeviceSataPhyEvents
+	ch <- metricDeviceScrapeSuccess
+	ch <- metricDeviceAsleep
 	ch <- metricDeviceState
 	ch <- metricDeviceStatistics
 	ch <- metricDeviceErrorLogCount
 	ch <- metricDeviceSelfTestLogCount
 	ch <- metricDeviceSelfTestLogErrorCount
+	ch <- metricDeviceLastSelfTest
+	ch <- metricDeviceLastSelfTestInfo
+	ch <- metricDeviceVolatileMemoryBackupFailed
 	ch <- metricDeviceERCSeconds
+	ch <- metricDeviceTemperatureOverLimitCount
+	ch <- metricDeviceTemperatureUnderLimitCount
 	ch <- metricSCSIGrownDefectList
+	ch <- metricSCSIUsedEnduranceIndicator
+	ch <- metricSCSILoadUnloadCycles
+	ch <- metricSCSIReadCommands
+	ch <- metricSCSIWriteCommands
+	ch <- metricSCSIRatedStartStopCycles
+	ch <- metricSCSIRatedLoadUnloadCycles
+	ch <- metricReadTotalErrorsCorrected
+	ch <- metricReadCorrectionAlgorithmInvocations
+	ch <- metricWriteTotalErrorsCorrected
+	ch <- metricWriteCorrectionAlgorithmInvocations
+	ch <- metricVerifyTotalErrorsCorrected
+	ch <- metricVerifyCorrectionAlgorithmInvocations
+	ch <- metricSCSIExtendedSelfTestSeconds
 	ch <- metricReadErrorsCorrectedByRereadsRewrites
 	ch <- metricReadErrorsCorrectedByEccFast
 	ch <- metricReadErrorsCorrectedByEccDelayed
@@ -95,6 +125,16 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricWriteErrorsCorrectedByEccFast
 	ch <- metricWriteErrorsCorrectedByEccDelayed
 	ch <- metricWriteTotalUncorrectedErrors
+	ch <- metricSCSISasPhyInvalidDwords
+	ch <- metricSCSISasPhyRunningDisparityErrors
+	ch <- metricSCSISasPhyLossOfDwordSync
+	ch <- metricSCSISasPhyResetProblems
+	ch <- metricVerifyErrorsCorrectedByRereadsRewrites
+	ch <- metricVerifyErrorsCorrectedByEccFast
+	ch <- metricVerifyErrorsCorrectedByEccDelayed
+	ch <- metricVerifyTotalUncorrectedErrors
+	ch <- metricSCSISasPhyInfo
+	ch <- metricSCSISasPhyLinkRateBitsPerSecond
 	ch <- metricSCSIBackgroundScanStatus
 	ch <- metricSCSIBackgroundScansTotal
 	ch <- metricSCSIBackgroundScanResults
@@ -107,6 +147,22 @@ func (i *SMARTctlManagerCollector) Collect(ch chan<- prometheus.Metric) {
 	i.mutex.Lock()
 	refreshAllDevices(i.logger, i.Devices)
 	for _, device := range i.Devices {
+		if ok, found := deviceScrapeOk.Load(device); found {
+			success := 0.0
+			if ok.(bool) {
+				success = 1
+			}
+			ch <- prometheus.MustNewConstMetric(metricDeviceScrapeSuccess, prometheus.GaugeValue, success, device.Label)
+		}
+
+		if asleep, found := deviceAsleep.Load(device); found {
+			value := 0.0
+			if asleep.(bool) {
+				value = 1
+			}
+			ch <- prometheus.MustNewConstMetric(metricDeviceAsleep, prometheus.GaugeValue, value, device.Label)
+		}
+
 		json := readData(i.logger, device)
 		if json.Exists() {
 			info.SetJSON(json)
@@ -142,6 +198,9 @@ var (
 	smartctlInterval = kingpin.Flag("smartctl.interval",
 		"The interval between smartctl polls",
 	).Default("60s").Duration()
+	smartctlTimeout = kingpin.Flag("smartctl.timeout",
+		"Timeout for each smartctl invocation. A device that exceeds it is skipped. 0 disables the timeout",
+	).Default("0s").Duration()
 	smartctlRescanInterval = kingpin.Flag("smartctl.rescan",
 		"The interval between rescanning for new/disappeared devices. If the interval is smaller than 1s no rescanning takes place. If any devices are configured with smartctl.device also no rescanning takes place.",
 	).Default("10m").Duration()
@@ -155,7 +214,11 @@ var (
 	).Default("").String()
 	smartctlDeviceInclude = kingpin.Flag(
 		"smartctl.device-include",
-		"Regexp of devices to exclude from automatic scanning. (mutually exclusive to device-exclude)",
+		"Regexp of devices to include from automatic scanning. (mutually exclusive to device-exclude)",
+	).Default("").String()
+	smartctlDeviceExcludeModel = kingpin.Flag(
+		"smartctl.device-exclude-model",
+		"Regexp of models to exclude from automatic scanning, matched against the model smartctl reports (vendor and product for a SCSI device). '^QEMU ' leaves out a VM's virtual disks",
 	).Default("").String()
 	smartctlScanDeviceTypes = kingpin.Flag(
 		"smartctl.scan-device-type",
@@ -167,6 +230,12 @@ var (
 	smartctlPowerModeCheck = kingpin.Flag("smartctl.powermode-check",
 		"Whether or not to check powermode before fetching data",
 	).Default("standby").String()
+	smartctlSasPhyLog = kingpin.Flag("smartctl.sas-phy-log",
+		"Collect the link error counters of the drive-side SAS phys from the Protocol Specific Port log page (smartctl --log=sasphy). Requires smartctl 7.3 or newer for JSON output. SCSI devices that do not list the log page are skipped silently by smartctl. A failed read of the log, or a page that is not SAS, sets bit 2 of smartctl exit status, which is logged as a warning and reported in smartctl_device_smartctl_exit_status.",
+	).Default("false").Bool()
+	smartctlSataPhyLog = kingpin.Flag("smartctl.sata-phy-log",
+		"Read the SATA Phy Event Counters log of ATA devices (smartctl --log=sataphy, smartctl 7.0 or newer) and export it as smartctl_device_sata_phy_events_total. smartctl skips the log, without setting an exit status bit, on devices whose IDENTIFY data does not report support for it. A failed read of the log sets bit 2 of the smartctl exit status, which the exporter logs as a warning and reports in smartctl_device_smartctl_exit_status.",
+	).Default("false").Bool()
 	smartctlSCSIBackgroundScan = kingpin.Flag("smartctl.scsi-background-scan-log",
 		"Read the SCSI background scan results log (smartctl --log=background, requires smartctl >= 7.3). A SCSI device whose read of that log page fails, or with smartctl <= 7.5 that lacks it, sets bit 2 of the smartctl exit status",
 	).Default("false").Bool()
@@ -174,9 +243,17 @@ var (
 
 // scanDevices uses smartctl to gather the list of available devices.
 func scanDevices(logger *slog.Logger) []Device {
-	filter := newDeviceFilter(*smartctlDeviceExclude, *smartctlDeviceInclude)
+	filter := newDeviceFilter(*smartctlDeviceExclude, *smartctlDeviceInclude, *smartctlDeviceExcludeModel)
 
-	json := readSMARTctlDevices(logger)
+	// On a Mac, diskutil names disks the way smartctl and people do (disk0); smartctl's own scan gives a long IOService path instead.
+	var json gjson.Result
+	if runtime.GOOS == "darwin" {
+		json = readDiskutilDevices(logger)
+	}
+	if !json.Get("devices.0").Exists() {
+		json = readSMARTctlDevices(logger)
+	}
+
 	scanDevices := json.Get("devices").Array()
 	var scanDeviceResult []Device
 	for _, d := range scanDevices {
@@ -201,7 +278,27 @@ func scanDevices(logger *slog.Logger) []Device {
 			scanDeviceResult = append(scanDeviceResult, device)
 		}
 	}
-	return scanDeviceResult
+	return withoutIgnoredModels(logger, filter, scanDeviceResult)
+}
+
+// withoutIgnoredModels leaves out the scanned devices whose model --smartctl.device-exclude-model names. The scan does not say what a device
+// is, so smartctl is asked who each one is, only when the flag is set. A VM's virtual disks answer every scan with nothing to report, under names
+// that move.
+func withoutIgnoredModels(logger *slog.Logger, filter deviceFilter, devices []Device) []Device {
+	if filter.modelPattern == nil {
+		return devices
+	}
+
+	var kept []Device
+	for _, device := range devices {
+		model := readDeviceModel(logger, device)
+		if filter.ignoredModel(model) {
+			logger.Info("Ignoring device", "name", device.Label, "model", model)
+			continue
+		}
+		kept = append(kept, device)
+	}
+	return kept
 }
 
 func buildDevicesFromFlag(devices []Device) []Device {
