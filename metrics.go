@@ -218,6 +218,14 @@ var (
 		},
 		nil,
 	)
+	metricDeviceAsleep = prometheus.NewDesc(
+		"smartctl_device_asleep",
+		"1 while the disk is spun down and smartctl leaves it alone, 0 once it gives readings again. The other readings of a sleeping disk are its last ones from before it slept",
+		[]string{
+			"device",
+		},
+		nil,
+	)
 	metricDeviceExitStatus = prometheus.NewDesc(
 		"smartctl_device_smartctl_exit_status",
 		"Exit status of smartctl on device",

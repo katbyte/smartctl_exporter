@@ -60,6 +60,15 @@ func readFakeSMARTctl(logger *slog.Logger, device Device) gjson.Result {
 	return parseJSON(string(jsonFile))
 }
 
+// Whether each device was asleep at its last read: true while smartctl only says the disk is spun down, false once it gives readings again.
+// Nothing is kept for a device whose read failed, since a disk that did not answer is not known to be either.
+var deviceAsleep sync.Map
+
+// saysAsleep is whether smartctl left the disk alone because it is spun down: that is its exit status 2 with no error in the answer.
+func saysAsleep(json gjson.Result) bool {
+	return json.Get("smartctl.exit_status").Int()&(1<<1) != 0
+}
+
 // Get json from smartctl and parse it
 func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	defer wg.Done()
@@ -78,6 +87,11 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	logger.Debug("Collected S.M.A.R.T. json data", "device", device, "duration", time.Since(start))
 	if rcOk && jsonOk {
 		jsonCache.Store(device, JSONCache{JSON: json, LastCollect: time.Now()})
+		deviceAsleep.Store(device, false)
+	} else if jsonOk && saysAsleep(json) {
+		deviceAsleep.Store(device, true)
+	} else {
+		deviceAsleep.Delete(device)
 	}
 }
 
