@@ -70,7 +70,9 @@ def redact_data(data):
             for phk, phy in port.items():
                 if SAS_PHY_RE.match(phk) and isinstance(phy, dict):
                     for f in SAS_ADDRESS_FIELDS:
-                        mutate_nested_dict(phy, [f], REDACTED_HEX16_STR, if_present=True)
+                        # 0x0 means nothing is attached and stays, or a spare port would look used
+                        if phy.get(f) != '0x0':
+                            mutate_nested_dict(phy, [f], REDACTED_HEX16_STR, if_present=True)
     return newdata
 
 if __name__ == '__main__':

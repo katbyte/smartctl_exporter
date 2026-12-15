@@ -338,6 +338,12 @@ var (
 		},
 		nil,
 	)
+
+	// The disk's own end of each SAS link: its address, what is attached and the speed the link came up at. sas-exporter and the like see the
+	// other end, so the two together tell a bad disk port from a bad slot or cable.
+	metricSCSISasPhyInfo                  = prometheus.NewDesc("smartctl_scsi_sas_phy_info", "Always 1. A phy on one of the disk's SAS ports, its address and what is on the other end of its link", []string{"device", "port", "phy", "sas_address", "attached_sas_address", "attached_device_type"}, nil)
+	metricSCSISasPhyLinkRateBitsPerSecond = prometheus.NewDesc("smartctl_scsi_sas_phy_link_rate_bits_per_second", "Speed the phy's link came up at, in bits per second: 1.5, 3, 6, 12 or 22.5 Gbps, or 0 with no link", []string{"device", "port", "phy"}, nil)
+
 	metricReadErrorsCorrectedByRereadsRewrites = prometheus.NewDesc(
 		"smartctl_read_errors_corrected_by_rereads_rewrites",
 		"Read Errors Corrected by ReReads/ReWrites",

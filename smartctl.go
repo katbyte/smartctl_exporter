@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -723,6 +724,7 @@ func (smart *SMARTctl) mineSCSISasPhyEventCounters() {
 				return true
 			}
 			seen[key] = true
+			smart.mineSCSISasPhyLink(phy, key[0], key[1])
 			for _, c := range counters {
 				value := phy.Get(c.key)
 				if !value.Exists() {
@@ -741,4 +743,32 @@ func (smart *SMARTctl) mineSCSISasPhyEventCounters() {
 		})
 		return true
 	})
+}
+
+// sasLinkRate is the speed in smartctl's "phy enabled; 12 Gbps" (1.5, 3, 6, 12 or 22.5). Anything without one, such as "phy enabled; unknown", is a phy with no link.
+var sasLinkRate = regexp.MustCompile(`([0-9.]+) Gbps`)
+
+// mineSCSISasPhyLink sends what one phy is linked to and the speed its link came up at. A phy that reports no address or no link rate gets no
+// reading for it.
+func (smart *SMARTctl) mineSCSISasPhyLink(phy gjson.Result, port, id string) {
+	if address := phy.Get("sas_address"); address.Exists() {
+		smart.ch <- prometheus.MustNewConstMetric(metricSCSISasPhyInfo, prometheus.GaugeValue, 1, smart.device.device, port, id, sasAddress(address.String()), sasAddress(phy.Get("attached_sas_address").String()), phy.Get("attached_device_type").String())
+	}
+
+	rate := phy.Get("negotiated_logical_link_rate")
+	if !rate.Exists() {
+		return
+	}
+
+	bitsPerSecond := 0.0
+	if match := sasLinkRate.FindStringSubmatch(rate.String()); match != nil {
+		gigabits, _ := strconv.ParseFloat(match[1], 64)
+		bitsPerSecond = gigabits * 1e9
+	}
+	smart.ch <- prometheus.MustNewConstMetric(metricSCSISasPhyLinkRateBitsPerSecond, prometheus.GaugeValue, bitsPerSecond, smart.device.device, port, id)
+}
+
+// sasAddress writes a SAS address the way sas-exporter does, lowercase hex with no 0x, so the two join on it.
+func sasAddress(address string) string {
+	return strings.TrimPrefix(strings.ToLower(address), "0x")
 }

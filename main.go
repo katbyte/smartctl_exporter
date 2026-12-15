@@ -99,6 +99,8 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricSCSISasPhyRunningDisparityErrors
 	ch <- metricSCSISasPhyLossOfDwordSync
 	ch <- metricSCSISasPhyResetProblems
+	ch <- metricSCSISasPhyInfo
+	ch <- metricSCSISasPhyLinkRateBitsPerSecond
 }
 
 // Collect is called by the Prometheus registry when collecting metrics.
