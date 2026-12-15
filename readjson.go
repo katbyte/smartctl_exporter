@@ -14,6 +14,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -60,20 +62,93 @@ func readFakeSMARTctl(logger *slog.Logger, device Device) gjson.Result {
 	return parseJSON(string(jsonFile))
 }
 
+var errSmartctlTimeout = errors.New("smartctl timed out")
+
+// runSmartctl runs smartctl and returns its stdout. If --smartctl.timeout is
+// set and elapses, the process is killed and errSmartctlTimeout is returned
+// without waiting for it to exit: a process stuck in uninterruptible I/O (D
+// state) ignores SIGKILL, and waiting for it would block forever.
+// onExit, if not nil, is called once the process has really exited (or failed
+// to start).
+func runSmartctl(args []string, onExit func()) ([]byte, error) {
+	cmd := exec.Command(*smartctlPath, args...)
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	if err := cmd.Start(); err != nil {
+		if onExit != nil {
+			onExit()
+		}
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() {
+		err := cmd.Wait()
+		if onExit != nil {
+			onExit()
+		}
+		done <- err
+	}()
+
+	var timeout <-chan time.Time // nil (blocks forever) when no timeout is set
+	if *smartctlTimeout > 0 {
+		timer := time.NewTimer(*smartctlTimeout)
+		defer timer.Stop()
+		timeout = timer.C
+	}
+	select {
+	case err := <-done:
+		return stdout.Bytes(), err
+	case <-timeout:
+		_ = cmd.Process.Kill()
+		return nil, errSmartctlTimeout
+	}
+}
+
+// Devices with a smartctl process that has not exited yet.
+var inFlight sync.Map
+
+// Result of the last read of each device: true if ok, false if it failed.
+var deviceScrapeOk sync.Map
+
+// scrapeFailed drops the cached data of a device so that no stale metrics are
+// exported for it. The cache is populated again by the next successful read.
+func scrapeFailed(device Device) {
+	jsonCache.Delete(device)
+	deviceScrapeOk.Store(device, false)
+	deviceAsleep.Delete(device)
+}
+
+// Whether each device was asleep at its last read: true while smartctl only says the disk is spun down, false once it gives readings again.
+// Nothing is kept for a device whose read failed, since a disk that did not answer is not known to be either.
+var deviceAsleep sync.Map
+
+// saysAsleep is whether smartctl left the disk alone because it is spun down: that is its exit status 2 with no error in the answer.
+func saysAsleep(json gjson.Result) bool {
+	return json.Get("smartctl.exit_status").Int()&(1<<1) != 0
+}
+
 // Get json from smartctl and parse it
 func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	defer wg.Done()
 	start := time.Now()
-	var smartctlArgs = []string{"--json", "--info", "--health", "--attributes", "--capabilities", "--tolerance=verypermissive", "--nocheck=" + *smartctlPowerModeCheck, "--format=brief", "--log=error"}
+	var smartctlArgs = []string{"--json", "--info", "--health", "--attributes", "--capabilities", "--tolerance=verypermissive", "--nocheck=" + *smartctlPowerModeCheck, "--format=brief", "--log=error", "--log=selftest", "--log=envrep", "--log=background", "--log=genstats", "--log=scttempsts", "--log=devstat"}
+	if *smartctlSasPhyLog {
+		smartctlArgs = append(smartctlArgs, "--log=sasphy")
+	}
 	if *smartctlSataPhyLog {
 		smartctlArgs = append(smartctlArgs, "--log=sataphy")
 	}
 	smartctlArgs = append(smartctlArgs, "--device="+device.Type, device.Name)
 
 	logger.Debug("Calling smartctl with args", "args", strings.Join(smartctlArgs, " "))
-	out, err := exec.Command(*smartctlPath, smartctlArgs...).Output()
+	out, err := runSmartctl(smartctlArgs, func() { inFlight.Delete(device) })
 	if err != nil {
 		logger.Warn("S.M.A.R.T. output reading", "err", err, "device", device)
+		if _, isExit := errors.AsType[*exec.ExitError](err); !isExit {
+			// Timeout or smartctl could not run: there is no output to use.
+			scrapeFailed(device)
+			return
+		}
 	}
 	// Accommodate a smartmontools pre-7.3 bug
 	json := parseJSON(strings.TrimPrefix(string(out), "  Pending defect count:"))
@@ -82,7 +157,31 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	logger.Debug("Collected S.M.A.R.T. json data", "device", device, "duration", time.Since(start))
 	if rcOk && jsonOk {
 		jsonCache.Store(device, JSONCache{JSON: json, LastCollect: time.Now()})
+		deviceScrapeOk.Store(device, true)
+		deviceAsleep.Store(device, false)
+	} else if !jsonOk {
+		scrapeFailed(device)
+	} else if saysAsleep(json) {
+		deviceAsleep.Store(device, true)
 	}
+	// rc not ok without a json error is a device in standby/low-power mode: keep
+	// the previous state as before.
+}
+
+// readDeviceModel asks smartctl only who a device is, and returns the model it reports: the model name of an ATA or NVMe device, the vendor and
+// product of a SCSI one. Empty when there was no answer, as from a disk left asleep.
+func readDeviceModel(logger *slog.Logger, device Device) string {
+	out, err := runSmartctl([]string{"--json", "--info", "--nocheck=" + *smartctlPowerModeCheck, "--device=" + device.Type, device.Name}, nil)
+	if _, isExit := errors.AsType[*exec.ExitError](err); err != nil && !isExit {
+		logger.Warn("S.M.A.R.T. identity reading error", "err", err, "device", device)
+		return ""
+	}
+
+	json := parseJSON(string(out))
+	if model := json.Get("model_name"); model.Exists() {
+		return model.String()
+	}
+	return json.Get("scsi_model_name").String()
 }
 
 func readSMARTctlDevices(logger *slog.Logger) gjson.Result {
@@ -91,7 +190,7 @@ func readSMARTctlDevices(logger *slog.Logger) gjson.Result {
 	for _, d := range *smartctlScanDeviceTypes {
 		scanArgs = append(scanArgs, "--device", d)
 	}
-	out, err := exec.Command(*smartctlPath, scanArgs...).Output()
+	out, err := runSmartctl(scanArgs, nil)
 	if exiterr, ok := err.(*exec.ExitError); ok {
 		logger.Debug("Exit Status", "exit_code", exiterr.ExitCode())
 		// The smartctl command returns 2 if devices are sleeping, ignore this error.
@@ -116,6 +215,11 @@ func refreshAllDevices(logger *slog.Logger, devices []Device) {
 	for _, device := range devices {
 		cacheValue, cacheOk := jsonCache.Load(device)
 		if !cacheOk || time.Now().After(cacheValue.(JSONCache).LastCollect.Add(*smartctlInterval)) {
+			// Do not start another smartctl while the previous one is still stuck.
+			if _, running := inFlight.LoadOrStore(device, struct{}{}); running {
+				logger.Debug("smartctl still running, skipping", "device", device)
+				continue
+			}
 			wg.Add(1)
 			go readSMARTctl(logger, device, &wg)
 		}
@@ -130,7 +234,12 @@ func readData(logger *slog.Logger, device Device) gjson.Result {
 
 	cacheValue, found := jsonCache.Load(device)
 	if !found {
-		logger.Warn("device not found", "device", device)
+		// A failed read was already logged and its cache dropped.
+		if ok, failed := deviceScrapeOk.Load(device); failed && !ok.(bool) {
+			logger.Debug("no data for device, last read failed", "device", device)
+		} else {
+			logger.Warn("device not found", "device", device)
+		}
 		return gjson.Result{}
 	}
 	return cacheValue.(JSONCache).JSON
@@ -178,7 +287,16 @@ func jsonIsOk(logger *slog.Logger, json gjson.Result) bool {
 	if messages.Exists() {
 		for _, message := range messages.Array() {
 			if message.Get("severity").String() == "error" {
-				logger.Error(message.Get("string").String())
+				text := message.Get("string").String()
+
+				// A log smartctl was asked for could not be read ("Read 1 entries from Error Information Log failed: ...", "Read Self-test Log failed: ...").
+				// The health readings are still in the answer. Apple SSDs and some older drives have no error log at all, and were dropped for it.
+				if strings.HasPrefix(text, "Read ") && strings.Contains(text, "Log failed") {
+					logger.Warn("smartctl could not read one of the disk's logs, keeping the rest of its answer", "device", json.Get("device.name").String(), "msg", text)
+					continue
+				}
+
+				logger.Error(text)
 				return false
 			}
 		}
