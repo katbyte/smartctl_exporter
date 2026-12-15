@@ -138,6 +138,7 @@ var (
 		},
 		nil,
 	)
+
 	metricDevicePowerCycleCount = prometheus.NewDesc(
 		"smartctl_device_power_cycle_count",
 		"Device power cycle count",
@@ -146,6 +147,10 @@ var (
 		},
 		nil,
 	)
+
+	// Power lost without a shutdown notice first. Left off for a drive that does not report it.
+	metricDeviceUnsafeShutdowns = prometheus.NewDesc("smartctl_device_unsafe_shutdowns", "Number of times the controller lost power without being told to shut down first", []string{"device"}, nil)
+
 	metricDevicePercentageUsed = prometheus.NewDesc(
 		"smartctl_device_percentage_used",
 		"Device write percentage used",
@@ -194,6 +199,14 @@ var (
 		},
 		nil,
 	)
+	metricDeviceVolatileMemoryBackupFailed = prometheus.NewDesc(
+		"smartctl_device_volatile_memory_backup_failed",
+		"Indicates that Volatile Memory Backup (NVMe PLP) is failed",
+		[]string{
+			"device",
+		},
+		nil,
+	)
 	metricDeviceBytesRead = prometheus.NewDesc(
 		"smartctl_device_bytes_read",
 		"",
@@ -226,9 +239,34 @@ var (
 		},
 		nil,
 	)
+
+	// More of the NVMe health log. Each is left off for a drive that does not report it.
+	metricDeviceControllerBusyTimeSeconds = prometheus.NewDesc("smartctl_device_controller_busy_time_seconds", "Time the controller has spent busy with I/O commands", []string{"device"}, nil)
+	metricDeviceHostReadCommands          = prometheus.NewDesc("smartctl_device_host_read_commands", "Number of read commands the controller has completed", []string{"device"}, nil)
+	metricDeviceHostWriteCommands         = prometheus.NewDesc("smartctl_device_host_write_commands", "Number of write commands the controller has completed", []string{"device"}, nil)
+
+	// How much of each NVMe namespace holds data. Many drives always count the whole namespace, so only some show real use.
+	metricDeviceNamespaceUtilizationBytes = prometheus.NewDesc("smartctl_device_nvme_namespace_utilization_bytes", "Bytes of the NVMe namespace the drive counts as holding data", []string{"device", "namespace_id"}, nil)
+
 	metricDeviceSmartStatus = prometheus.NewDesc(
 		"smartctl_device_smart_status",
 		"General smart status",
+		[]string{
+			"device",
+		},
+		nil,
+	)
+	metricDeviceScrapeSuccess = prometheus.NewDesc(
+		"smartctl_device_scrape_success",
+		"1 if the last smartctl read of the device succeeded, 0 if it failed or timed out",
+		[]string{
+			"device",
+		},
+		nil,
+	)
+	metricDeviceAsleep = prometheus.NewDesc(
+		"smartctl_device_asleep",
+		"1 while the disk is spun down and smartctl leaves it alone, 0 once it gives readings again. The other readings of a sleeping disk are its last ones from before it slept",
 		[]string{
 			"device",
 		},
@@ -298,7 +336,13 @@ var (
 		},
 		nil,
 	)
-	metricSCSIGrownDefectList = prometheus.NewDesc(
+
+	// More of what a SATA disk keeps about itself: what has happened on its link, and how often it has run outside its temperature limits.
+	// Each is left off for a disk that does not report it.
+	metricDeviceSATAPhyEvents              = prometheus.NewDesc("smartctl_device_sata_phy_events_total", "Events the disk has counted on its SATA link since it powered on, by smartctl's name for each", []string{"device", "event"}, nil)
+	metricDeviceTemperatureOverLimitCount  = prometheus.NewDesc("smartctl_device_temperature_over_limit_count", "Number of times the disk has gone above its maximum operating temperature", []string{"device"}, nil)
+	metricDeviceTemperatureUnderLimitCount = prometheus.NewDesc("smartctl_device_temperature_under_limit_count", "Number of times the disk has gone below its minimum operating temperature", []string{"device"}, nil)
+	metricSCSIGrownDefectList              = prometheus.NewDesc(
 		"smartctl_scsi_grown_defect_list",
 		"Device SCSI grown defect list counter",
 		[]string{
@@ -306,6 +350,31 @@ var (
 		},
 		nil,
 	)
+
+	// A SAS disk's head parks and its own end of each link. sas-exporter and the like see the other end, so the two together tell a bad disk port from a bad slot or cable.
+	metricSCSILoadUnloadCycles            = prometheus.NewDesc("smartctl_scsi_load_unload_cycles", "Number of times the disk has parked and unparked its heads", []string{"device"}, nil)
+	metricSCSISASPhyInfo                  = prometheus.NewDesc("smartctl_scsi_sas_phy_info", "Always 1. A phy on one of the disk's SAS ports, its address and what is on the other end of its link", []string{"device", "port", "phy", "sas_address", "attached_sas_address", "attached_device_type"}, nil)
+	metricSCSISASPhyLinkRateBitsPerSecond = prometheus.NewDesc("smartctl_scsi_sas_phy_link_rate_bits_per_second", "Speed the phy's link came up at, in bits per second: 1.5, 3, 6, 12 or 22.5 Gbps, or 0 with no link", []string{"device", "port", "phy"}, nil)
+	metricSCSISASPhyErrors                = prometheus.NewDesc("smartctl_scsi_sas_phy_errors_total", "Errors the disk has counted on the phy's link since it powered on", []string{"device", "port", "phy", "error"}, nil)
+
+	// More of what a SAS disk keeps about itself: how much work it has done, what it is rated for, the rest of its error counters, its background
+	// media scans and how long its long self-test takes. Each is left off for a disk that does not report it.
+	metricSCSIReadCommands                     = prometheus.NewDesc("smartctl_scsi_read_commands", "Number of read commands the disk has completed", []string{"device"}, nil)
+	metricSCSIWriteCommands                    = prometheus.NewDesc("smartctl_scsi_write_commands", "Number of write commands the disk has completed", []string{"device"}, nil)
+	metricSCSIRatedStartStopCycles             = prometheus.NewDesc("smartctl_scsi_rated_start_stop_cycles", "Number of start/stop cycles the disk is rated for over its life", []string{"device"}, nil)
+	metricSCSIRatedLoadUnloadCycles            = prometheus.NewDesc("smartctl_scsi_rated_load_unload_cycles", "Number of head parks the disk is rated for over its life", []string{"device"}, nil)
+	metricReadTotalErrorsCorrected             = prometheus.NewDesc("smartctl_read_total_errors_corrected", "Read Total Errors Corrected", []string{"device"}, nil)
+	metricReadCorrectionAlgorithmInvocations   = prometheus.NewDesc("smartctl_read_correction_algorithm_invocations", "Read Correction Algorithm Invocations", []string{"device"}, nil)
+	metricWriteTotalErrorsCorrected            = prometheus.NewDesc("smartctl_write_total_errors_corrected", "Write Total Errors Corrected", []string{"device"}, nil)
+	metricWriteCorrectionAlgorithmInvocations  = prometheus.NewDesc("smartctl_write_correction_algorithm_invocations", "Write Correction Algorithm Invocations", []string{"device"}, nil)
+	metricVerifyTotalErrorsCorrected           = prometheus.NewDesc("smartctl_verify_total_errors_corrected", "Verify Total Errors Corrected", []string{"device"}, nil)
+	metricVerifyCorrectionAlgorithmInvocations = prometheus.NewDesc("smartctl_verify_correction_algorithm_invocations", "Verify Correction Algorithm Invocations", []string{"device"}, nil)
+	metricSCSIBackgroundScans                  = prometheus.NewDesc("smartctl_scsi_background_scans", "Number of background scans the disk has run on its own", []string{"device"}, nil)
+	metricSCSIBackgroundMediumScans            = prometheus.NewDesc("smartctl_scsi_background_medium_scans", "Number of background medium scans the disk has run on its own", []string{"device"}, nil)
+	metricSCSIBackgroundScanProgressRatio      = prometheus.NewDesc("smartctl_scsi_background_scan_progress_ratio", "How far the current background scan has got, from 0 to 1", []string{"device"}, nil)
+	metricSCSIBackgroundScanStatus             = prometheus.NewDesc("smartctl_scsi_background_scan_status", "The disk's background scan status code, with its meaning as the status label", []string{"device", "status"}, nil)
+	metricSCSIExtendedSelfTestSeconds          = prometheus.NewDesc("smartctl_scsi_extended_self_test_seconds", "How long the disk says its long self-test takes", []string{"device"}, nil)
+
 	metricSCSIUsedEnduranceIndicator = prometheus.NewDesc(
 		"smartctl_scsi_percentage_used_endurance_indicator",
 		"Device SCSI percentage used endurance indicator",
@@ -407,6 +476,28 @@ var (
 		"Verify Total Uncorrected Errors",
 		[]string{
 			"device",
+		},
+		nil,
+	)
+	metricDeviceLastSelfTest = prometheus.NewDesc(
+		"smartctl_device_last_self_test",
+		"Device last SMART self test status",
+		[]string{
+			"device",
+			"type",
+			"lifetime_hours",
+		},
+		nil,
+	)
+	metricDeviceLastSelfTestInfo = prometheus.NewDesc(
+		"smartctl_device_last_self_test_info",
+		"Device last SMART self test info",
+		[]string{
+			"device",
+			"type",
+			"lifetime_hours",
+			"status",
+			"description",
 		},
 		nil,
 	)
