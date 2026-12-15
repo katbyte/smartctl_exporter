@@ -42,8 +42,24 @@ Flags:
                                  Regexp of devices to exclude from automatic scanning. (mutually exclusive to device-exclude)
       --smartctl.scan-device-type=SMARTCTL.SCAN-DEVICE-TYPE ...
                                  Device type to use during automatic scan. Special by-id value forces predictable device names. (repeatable)
+      --smartctl.timeout=0s      Timeout for each smartctl invocation. A device that exceeds it is skipped. 0 disables the timeout
       --smartctl.powermode-check="standby"
                                  Whether or not to check powermode before fetching data
+      --[no-]smartctl.sas-phy-log
+                                 Collect the link error counters of the drive-side SAS phys from the Protocol Specific Port log page
+                                 (smartctl --log=sasphy). Requires smartctl 7.3 or newer for JSON output. SCSI devices that do not list the
+                                 log page are skipped silently by smartctl. A failed read of the log, or a page that is not SAS, sets bit 2
+                                 of smartctl exit status, which is logged as a warning and reported in smartctl_device_smartctl_exit_status.
+      --[no-]smartctl.sata-phy-log
+                                 Read the SATA Phy Event Counters log of ATA devices (smartctl --log=sataphy, smartctl 7.0 or newer)
+                                 and export it as smartctl_device_sata_phy_events_total. smartctl skips the log, without setting an
+                                 exit status bit, on devices whose IDENTIFY data does not report support for it. A failed read of
+                                 the log sets bit 2 of the smartctl exit status, which the exporter logs as a warning and reports in
+                                 smartctl_device_smartctl_exit_status.
+      --[no-]smartctl.scsi-background-scan-log
+                                 Read the SCSI background scan results log (smartctl --log=background, requires smartctl >= 7.3). A SCSI
+                                 device whose read of that log page fails, or with smartctl <= 7.5 that lacks it, sets bit 2 of the smartctl
+                                 exit status
       --web.telemetry-path="/metrics"
                                  Path under which to expose metrics
       --[no-]web.systemd-socket  Use systemd socket activation listeners instead of port listeners (Linux only).
