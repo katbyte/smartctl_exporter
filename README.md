@@ -1,5 +1,38 @@
 # smartctl_exporter
 
+## This fork
+
+katbyte's fork of [prometheus-community/smartctl_exporter](https://github.com/prometheus-community/smartctl_exporter). It follows upstream's master and adds the changes below. Releases are tagged like `v0.15.0-kt.6`, as the `ghcr.io/katbyte/smartctl_exporter` image and a Homebrew formula in `katbyte/homebrew-tap`.
+
+It also asks smartctl for more logs on every read than upstream does.
+
+### Upstream pulls copied in, still open upstream
+
+| Here | Upstream | What it gives |
+|---|---|---|
+| [#2](https://github.com/katbyte/smartctl_exporter/pull/2) | [402](https://github.com/prometheus-community/smartctl_exporter/pull/402) | `--smartctl.timeout` and `smartctl_device_scrape_success` |
+| [#3](https://github.com/katbyte/smartctl_exporter/pull/3) | [397](https://github.com/prometheus-community/smartctl_exporter/pull/397) | SCSI readings that were sent but never declared |
+| [#4](https://github.com/katbyte/smartctl_exporter/pull/4) | [293](https://github.com/prometheus-community/smartctl_exporter/pull/293) | `smartctl_device_volatile_memory_backup_failed` for NVMe |
+| [#5](https://github.com/katbyte/smartctl_exporter/pull/5) | [389](https://github.com/prometheus-community/smartctl_exporter/pull/389) | Self-test readings |
+
+### Our own changes
+
+| Here | What it gives |
+|---|---|
+| [#1](https://github.com/katbyte/smartctl_exporter/pull/1) | The katbyte release builds |
+| [#6](https://github.com/katbyte/smartctl_exporter/pull/6) | NVMe busy time, command counts, each temperature sensor and namespace use |
+| [#7](https://github.com/katbyte/smartctl_exporter/pull/7) | A Mac's disks named `disk0`, not by a long system path |
+| [#8](https://github.com/katbyte/smartctl_exporter/pull/8) | SAS head parks, link speed and link errors (repeated phy fixed by [#27](https://github.com/katbyte/smartctl_exporter/pull/27); upstream [424](https://github.com/prometheus-community/smartctl_exporter/pull/424), open, has the link errors under other names) |
+| [#9](https://github.com/katbyte/smartctl_exporter/pull/9) | Declares the readings of [#4](https://github.com/katbyte/smartctl_exporter/pull/4) and [#5](https://github.com/katbyte/smartctl_exporter/pull/5), and checks every saved disk against what is declared |
+| [#10](https://github.com/katbyte/smartctl_exporter/pull/10), [#13](https://github.com/katbyte/smartctl_exporter/pull/13) | Leaves off a block size or capacity the drive does not report |
+| [#11](https://github.com/katbyte/smartctl_exporter/pull/11) | NVMe unsafe shutdowns and time over temperature (upstream [423](https://github.com/prometheus-community/smartctl_exporter/pull/423), open, has the second under other names) |
+| [#12](https://github.com/katbyte/smartctl_exporter/pull/12) | Keeps a disk whose only fault is a log smartctl could not read (upstream [412](https://github.com/prometheus-community/smartctl_exporter/pull/412), open, does the same) |
+| [#14](https://github.com/katbyte/smartctl_exporter/pull/14) | SAS command counts, temperature highs and lows, rated cycles, error corrections, background scans and long self-test time (background scan changed in [#27](https://github.com/katbyte/smartctl_exporter/pull/27) to match upstream [421](https://github.com/prometheus-community/smartctl_exporter/pull/421)) |
+| [#15](https://github.com/katbyte/smartctl_exporter/pull/15) | Keeps a SAS disk's current temperature when the environmental report replaces the temperature page |
+| [#16](https://github.com/katbyte/smartctl_exporter/pull/16) | SATA temperature extremes, link events and device statistics (link events changed in [#27](https://github.com/katbyte/smartctl_exporter/pull/27) to match upstream [422](https://github.com/prometheus-community/smartctl_exporter/pull/422), repeated counter fixed) |
+| [#17](https://github.com/katbyte/smartctl_exporter/pull/17) | `--smartctl.device-exclude-model` |
+| [#18](https://github.com/katbyte/smartctl_exporter/pull/18) | `smartctl_device_asleep`, 1 while a disk is spun down |
+
 [![Build Status](https://github.com/prometheus-community/smartctl_exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/prometheus-community/smartctl_exporter/actions/workflows/ci.yml)
 [![Container Repository on Quay](https://quay.io/repository/prometheuscommunity/smartctl-exporter/status "Container Repository on Quay")](https://quay.io/repository/prometheuscommunity/smartctl-exporter)
 
