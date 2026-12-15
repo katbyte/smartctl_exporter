@@ -615,19 +615,6 @@ func (smart *SMARTctl) mineDeviceStatistics() {
 			)
 		}
 	}
-
-	for _, statistic := range smart.json.Get("sata_phy_event_counters.table").Array() {
-		smart.ch <- prometheus.MustNewConstMetric(
-			metricDeviceStatistics,
-			prometheus.GaugeValue,
-			statistic.Get("value").Float(),
-			smart.device.device,
-			"SATA PHY Event Counters",
-			strings.TrimSpace(statistic.Get("name").String()),
-			"V---",
-			"valid",
-		)
-	}
 }
 
 func (smart *SMARTctl) mineLongFlags(json gjson.Result, flags []string) string {
@@ -751,11 +738,19 @@ func (smart *SMARTctl) mineDeviceERC() {
 	}
 }
 
-// mineSATAPhyEvents sends the events the disk has counted on its SATA link, such as CRC errors and resets, by smartctl's name for each.
+// mineSATAPhyEvents sends the events the disk has counted on its SATA link, such as CRC errors and resets, by the counter's id and smartctl's name for it.
+// smartctl gives several counters the same name, such as "Vendor specific", so the id is what tells them apart, and an id seen twice is sent once.
 // smartctl only has them when asked for the sataphy log.
 func (smart *SMARTctl) mineSATAPhyEvents() {
+	seen := map[int64]bool{}
 	for _, event := range smart.json.Get("sata_phy_event_counters.table").Array() {
-		smart.ch <- prometheus.MustNewConstMetric(metricDeviceSATAPhyEvents, prometheus.CounterValue, event.Get("value").Float(), smart.device.device, event.Get("name").String())
+		id := event.Get("id")
+		if !id.Exists() || seen[id.Int()] {
+			continue
+		}
+		seen[id.Int()] = true
+
+		smart.ch <- prometheus.MustNewConstMetric(metricDeviceSATAPhyEvents, prometheus.CounterValue, event.Get("value").Float(), smart.device.device, id.String(), strings.TrimSpace(event.Get("name").String()))
 	}
 }
 
@@ -890,8 +885,9 @@ var sasLinkRate = regexp.MustCompile(`([0-9.]+) Gbps`)
 var sasPhyErrors = [][2]string{{"invalid_dword_count", "invalid_dword"}, {"running_disparity_error_count", "running_disparity"}, {"loss_of_dword_synchronization_count", "loss_of_dword_sync"}, {"phy_reset_problem_count", "phy_reset_problem"}}
 
 // mineSCSISASPhys sends, for each phy on each of a SAS disk's ports, what it is linked to, its link speed and the errors the disk has counted on that link.
-// smartctl only has these when asked for the sasphy log.
+// A phy seen twice on one port is sent once. smartctl only has these when asked for the sasphy log.
 func (smart *SMARTctl) mineSCSISASPhys() {
+	seen := map[[2]string]bool{}
 	smart.json.ForEach(func(key, port gjson.Result) bool {
 		portNumber, isPort := strings.CutPrefix(key.String(), "scsi_sas_port_")
 		if !isPort {
@@ -906,6 +902,11 @@ func (smart *SMARTctl) mineSCSISASPhys() {
 			if id := phy.Get("identifier"); id.Exists() {
 				phyNumber = id.String()
 			}
+
+			if seen[[2]string{portNumber, phyNumber}] {
+				return true
+			}
+			seen[[2]string{portNumber, phyNumber}] = true
 
 			smart.ch <- prometheus.MustNewConstMetric(metricSCSISASPhyInfo, prometheus.GaugeValue, 1, smart.device.device, portNumber, phyNumber, sasAddress(phy.Get("sas_address").String()), sasAddress(phy.Get("attached_sas_address").String()), phy.Get("attached_device_type").String())
 
@@ -1019,7 +1020,7 @@ func (smart *SMARTctl) mineSCSIBackgroundScan() {
 		smart.ch <- prometheus.MustNewConstMetric(metricSCSIBackgroundScanProgressRatio, prometheus.GaugeValue, progress/100, smart.device.device)
 	}
 	if value := status.Get("value"); value.Exists() {
-		smart.ch <- prometheus.MustNewConstMetric(metricSCSIBackgroundScanStatus, prometheus.GaugeValue, value.Float(), smart.device.device, status.Get("string").String())
+		smart.ch <- prometheus.MustNewConstMetric(metricSCSIBackgroundScanStatus, prometheus.GaugeValue, value.Float(), smart.device.device)
 	}
 }
 

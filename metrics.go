@@ -327,7 +327,7 @@ var (
 
 	// More of what a SATA disk keeps about itself: what has happened on its link, and how often it has run outside its temperature limits.
 	// Each is left off for a disk that does not report it.
-	metricDeviceSATAPhyEvents              = prometheus.NewDesc("smartctl_device_sata_phy_events_total", "Events the disk has counted on its SATA link since it powered on, by smartctl's name for each", []string{"device", "event"}, nil)
+	metricDeviceSATAPhyEvents              = prometheus.NewDesc("smartctl_device_sata_phy_events_total", "Events the disk has counted on its SATA link since it powered on, by the counter's id and smartctl's name for it", []string{"device", "id", "event"}, nil)
 	metricDeviceTemperatureOverLimitCount  = prometheus.NewDesc("smartctl_device_temperature_over_limit_count", "Number of times the disk has gone above its maximum operating temperature", []string{"device"}, nil)
 	metricDeviceTemperatureUnderLimitCount = prometheus.NewDesc("smartctl_device_temperature_under_limit_count", "Number of times the disk has gone below its minimum operating temperature", []string{"device"}, nil)
 	metricSCSIGrownDefectList              = prometheus.NewDesc(
@@ -357,10 +357,10 @@ var (
 	metricWriteCorrectionAlgorithmInvocations  = prometheus.NewDesc("smartctl_write_correction_algorithm_invocations", "Write Correction Algorithm Invocations", []string{"device"}, nil)
 	metricVerifyTotalErrorsCorrected           = prometheus.NewDesc("smartctl_verify_total_errors_corrected", "Verify Total Errors Corrected", []string{"device"}, nil)
 	metricVerifyCorrectionAlgorithmInvocations = prometheus.NewDesc("smartctl_verify_correction_algorithm_invocations", "Verify Correction Algorithm Invocations", []string{"device"}, nil)
-	metricSCSIBackgroundScans                  = prometheus.NewDesc("smartctl_scsi_background_scans", "Number of background scans the disk has run on its own", []string{"device"}, nil)
-	metricSCSIBackgroundMediumScans            = prometheus.NewDesc("smartctl_scsi_background_medium_scans", "Number of background medium scans the disk has run on its own", []string{"device"}, nil)
+	metricSCSIBackgroundScans                  = prometheus.NewDesc("smartctl_scsi_background_scans_total", "Number of background scans the disk has run on its own", []string{"device"}, nil)
+	metricSCSIBackgroundMediumScans            = prometheus.NewDesc("smartctl_scsi_background_medium_scans_total", "Number of background medium scans the disk has run on its own", []string{"device"}, nil)
 	metricSCSIBackgroundScanProgressRatio      = prometheus.NewDesc("smartctl_scsi_background_scan_progress_ratio", "How far the current background scan has got, from 0 to 1", []string{"device"}, nil)
-	metricSCSIBackgroundScanStatus             = prometheus.NewDesc("smartctl_scsi_background_scan_status", "The disk's background scan status code, with its meaning as the status label", []string{"device", "status"}, nil)
+	metricSCSIBackgroundScanStatus             = prometheus.NewDesc("smartctl_scsi_background_scan_status", "The disk's background scan status code: 0 none running, 1 running, 8 waiting for the next one, others halted", []string{"device"}, nil)
 	metricSCSIExtendedSelfTestSeconds          = prometheus.NewDesc("smartctl_scsi_extended_self_test_seconds", "How long the disk says its long self-test takes", []string{"device"}, nil)
 
 	metricSCSIUsedEnduranceIndicator = prometheus.NewDesc(
