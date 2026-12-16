@@ -20,6 +20,7 @@ Follows [upstream](https://github.com/prometheus-community/smartctl_exporter)'s 
 - Missing block size and capacity left off ([#10](https://github.com/katbyte/smartctl_exporter/pull/10), [#13](https://github.com/katbyte/smartctl_exporter/pull/13))
 - A disk kept when one log fails ([#12](https://github.com/katbyte/smartctl_exporter/pull/12))
 - Mac disk names ([#7](https://github.com/katbyte/smartctl_exporter/pull/7))
+- SMR check ([#30](https://github.com/katbyte/smartctl_exporter/pull/30))
 - `--smartctl.device-exclude-model` ([#17](https://github.com/katbyte/smartctl_exporter/pull/17))
 - `smartctl_device_asleep` ([#18](https://github.com/katbyte/smartctl_exporter/pull/18))
 - Carried readings declared and checked ([#9](https://github.com/katbyte/smartctl_exporter/pull/9))
