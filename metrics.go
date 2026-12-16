@@ -324,7 +324,6 @@ var (
 		},
 		nil,
 	)
-	metricDeviceZonedInfo = prometheus.NewDesc("smartctl_device_zoned_info", "1 for a disk that says it is zoned, as an SMR disk is, with how its zones are managed: host_aware or device_managed. A disk that does not say has none", []string{"device", "capabilities"}, nil)
 
 	// More of what a SATA disk keeps about itself: what has happened on its link, and how often it has run outside its temperature limits.
 	// Each is left off for a disk that does not report it.

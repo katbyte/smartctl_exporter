@@ -100,7 +100,6 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricDeviceLastSelfTestInfo
 	ch <- metricDeviceVolatileMemoryBackupFailed
 	ch <- metricDeviceERCSeconds
-	ch <- metricDeviceZonedInfo
 	ch <- metricDeviceSATAPhyEvents
 	ch <- metricDeviceTemperatureOverLimitCount
 	ch <- metricDeviceTemperatureUnderLimitCount

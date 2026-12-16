@@ -17,7 +17,7 @@ Follows [upstream](https://github.com/prometheus-community/smartctl_exporter)'s 
 - SAS command counts, temperature highs and lows, rated cycles, error corrections, background scans, long self-test time ([#14](https://github.com/katbyte/smartctl_exporter/pull/14); background scan fixed by [#27](https://github.com/katbyte/smartctl_exporter/pull/27), implementing upstream [421](https://github.com/prometheus-community/smartctl_exporter/pull/421))
 - SAS current temperature kept ([#15](https://github.com/katbyte/smartctl_exporter/pull/15))
 - SATA temperature extremes, link events, device statistics ([#16](https://github.com/katbyte/smartctl_exporter/pull/16); link events fixed by [#27](https://github.com/katbyte/smartctl_exporter/pull/27), implementing upstream [422](https://github.com/prometheus-community/smartctl_exporter/pull/422))
-- SATA error recovery limits (TLER) read, SMR check ([#28](https://github.com/katbyte/smartctl_exporter/pull/28))
+- SATA error recovery limits (TLER) read ([#28](https://github.com/katbyte/smartctl_exporter/pull/28))
 - Missing block size and capacity left off ([#10](https://github.com/katbyte/smartctl_exporter/pull/10), [#13](https://github.com/katbyte/smartctl_exporter/pull/13))
 - A disk kept when one log fails ([#12](https://github.com/katbyte/smartctl_exporter/pull/12))
 - Mac disk names ([#7](https://github.com/katbyte/smartctl_exporter/pull/7))
