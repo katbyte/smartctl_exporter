@@ -330,7 +330,33 @@ var (
 	metricDeviceSATAPhyEvents              = prometheus.NewDesc("smartctl_device_sata_phy_events_total", "Events the disk has counted on its SATA link since it powered on, by the counter's id and smartctl's name for it", []string{"device", "id", "event"}, nil)
 	metricDeviceTemperatureOverLimitCount  = prometheus.NewDesc("smartctl_device_temperature_over_limit_count", "Number of times the disk has gone above its maximum operating temperature", []string{"device"}, nil)
 	metricDeviceTemperatureUnderLimitCount = prometheus.NewDesc("smartctl_device_temperature_under_limit_count", "Number of times the disk has gone below its minimum operating temperature", []string{"device"}, nil)
-	metricSCSIGrownDefectList              = prometheus.NewDesc(
+
+	// A Seagate's FARM log: a second set of figures the disk keeps apart from SMART, which wiping the SMART figures does not change, with some for each
+	// head. Read only with --smartctl.farm-log. Where upstream pull 376 sends the same figure, the name is the same.
+	metricDeviceFarmPowerOnSeconds                  = prometheus.NewDesc("smartctl_device_farm_power_on_seconds", "Time the disk has been powered on by its FARM log. Less in smartctl_device_power_on_seconds means the SMART figures were wiped", []string{"device"}, nil)
+	metricDeviceFarmHeadFlightSeconds               = prometheus.NewDesc("smartctl_device_farm_head_flight_seconds", "Time the disk's heads have spent over its platters, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmHeadLoadEvents                  = prometheus.NewDesc("smartctl_device_farm_head_load_events_total", "Number of times the disk has unparked its heads, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmPowerCycleCount                 = prometheus.NewDesc("smartctl_device_farm_power_cycle_count", "Number of times the disk has been powered on, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmWorkloadReadCommands            = prometheus.NewDesc("smartctl_device_farm_workload_read_commands_total", "Read commands the disk has been sent, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmWorkloadWriteCommands           = prometheus.NewDesc("smartctl_device_farm_workload_write_commands_total", "Write commands the disk has been sent, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmWorkloadLogicalSectorsRead      = prometheus.NewDesc("smartctl_device_farm_workload_logical_sectors_read_total", "Sectors read from the disk, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmWorkloadLogicalSectorsWritten   = prometheus.NewDesc("smartctl_device_farm_workload_logical_sectors_written_total", "Sectors written to the disk, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmErrorUnrecoverableRead          = prometheus.NewDesc("smartctl_device_farm_error_unrecoverable_read_total", "Reads the disk could not recover, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmErrorUnrecoverableWrite         = prometheus.NewDesc("smartctl_device_farm_error_unrecoverable_write_total", "Writes the disk could not recover, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmErrorReallocatedSectors         = prometheus.NewDesc("smartctl_device_farm_error_reallocated_sectors", "Sectors the disk has moved to spares, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmErrorReallocatedCandidates      = prometheus.NewDesc("smartctl_device_farm_error_reallocated_candidate_sectors", "Sectors the disk is waiting to move to spares, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmErrorCRCErrors                  = prometheus.NewDesc("smartctl_device_farm_error_crc_errors_total", "Errors on the disk's link, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmErrorCommandTimeouts            = prometheus.NewDesc("smartctl_device_farm_error_command_timeouts_total", "Commands the disk did not finish in time, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmEnvironment12V                  = prometheus.NewDesc("smartctl_device_farm_environment_12v_millivolts", "What the disk measures on its 12 volt supply, in millivolts: current, minimum and maximum", []string{"device", "voltage_type"}, nil)
+	metricDeviceFarmEnvironment5V                   = prometheus.NewDesc("smartctl_device_farm_environment_5v_millivolts", "What the disk measures on its 5 volt supply, in millivolts: current, minimum and maximum", []string{"device", "voltage_type"}, nil)
+	metricDeviceFarmReliabilityHighPriorityUnloads  = prometheus.NewDesc("smartctl_device_farm_reliability_high_priority_unload_events", "Number of times the disk has parked its heads in a hurry, as when power is cut, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmReliabilityHeliumPressureTrip   = prometheus.NewDesc("smartctl_device_farm_reliability_helium_pressure_trip", "Above 0 once the disk has found its helium pressure too low, by its FARM log", []string{"device"}, nil)
+	metricDeviceFarmErrorUnrecoverableByHead        = prometheus.NewDesc("smartctl_device_farm_error_unrecoverable_by_head", "Reads each head could not recover: read_repeating for a place that failed before, read_unique for a new one", []string{"device", "head", "error_type"}, nil)
+	metricDeviceFarmReliabilityReallocatedByHead    = prometheus.NewDesc("smartctl_device_farm_reliability_reallocated_sectors_by_head", "Sectors under each head that the disk has moved to spares", []string{"device", "head"}, nil)
+	metricDeviceFarmReliabilityCandidatesByHead     = prometheus.NewDesc("smartctl_device_farm_reliability_reallocation_candidates_by_head", "Sectors under each head that the disk is waiting to move to spares", []string{"device", "head"}, nil)
+	metricDeviceFarmReliabilitySkipWriteByHead      = prometheus.NewDesc("smartctl_device_farm_reliability_skip_write_detect_by_head", "Writes each head held back because it was off track, by what caught it: dvga, rvga, fvga or threshold_exceeded", []string{"device", "head", "detect_type"}, nil)
+	metricDeviceFarmReliabilityMRHeadResistanceHead = prometheus.NewDesc("smartctl_device_farm_reliability_mr_head_resistance_by_head", "Resistance of each head's reader as the disk measures it. A head whose figure drifts from the rest is wearing", []string{"device", "head"}, nil)
+	metricSCSIGrownDefectList                       = prometheus.NewDesc(
 		"smartctl_scsi_grown_defect_list",
 		"Device SCSI grown defect list counter",
 		[]string{

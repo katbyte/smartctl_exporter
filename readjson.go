@@ -133,6 +133,10 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	start := time.Now()
 	var smartctlArgs = []string{"--json", "--info", "--health", "--attributes", "--capabilities", "--tolerance=verypermissive", "--nocheck=" + *smartctlPowerModeCheck, "--format=brief", "--log=error", "--log=selftest", "--log=sasphy", "--log=envrep", "--log=background", "--log=genstats", "--log=scttempsts", "--log=sataphy", "--log=devstat", "--device=" + device.Type, device.Name}
 
+	if wantsFarmLog(device) {
+		smartctlArgs = append([]string{"--log=farm"}, smartctlArgs...)
+	}
+
 	logger.Debug("Calling smartctl with args", "args", strings.Join(smartctlArgs, " "))
 	out, err := runSmartctl(smartctlArgs, func() { inFlight.Delete(device) })
 	if err != nil {
@@ -284,7 +288,8 @@ func jsonIsOk(logger *slog.Logger, json gjson.Result) bool {
 
 				// A log smartctl was asked for could not be read ("Read 1 entries from Error Information Log failed: ...", "Read Self-test Log failed: ...").
 				// The health readings are still in the answer. Apple SSDs and some older drives have no error log at all, and were dropped for it.
-				if strings.HasPrefix(text, "Read ") && strings.Contains(text, "Log failed") {
+				// The same goes for a FARM log that is not there or not readable ("FARM log header is invalid", "Read FARM Log page 0 failed").
+				if strings.HasPrefix(text, "Read ") && strings.Contains(text, "Log failed") || strings.Contains(text, "FARM") {
 					logger.Warn("smartctl could not read one of the disk's logs, keeping the rest of its answer", "device", json.Get("device.name").String(), "msg", text)
 					continue
 				}
