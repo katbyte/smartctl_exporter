@@ -1,7 +1,55 @@
+# katbyte's fork
+
+Releases of [katbyte/smartctl_exporter](https://github.com/katbyte/smartctl_exporter), tagged `v<upstream version>-kt.<n>`. Each is upstream's master of the day plus the changes listed. "Ours" was written here; "upstream pull" is an open upstream pull request copied in before they merged it.
+
 ## Unreleased
 
-* [FEATURE] Add `--smartctl.timeout` so one hung disk no longer blocks `/metrics`, and `smartctl_device_scrape_success` metric #399
-* [CHANGE] Cached data of a device is dropped when reading it fails
+Upstream's master of 2026-12-09 ([e044d2c](https://github.com/prometheus-community/smartctl_exporter/commit/e044d2c)) merged in by [#19](https://github.com/katbyte/smartctl_exporter/pull/19): build files only.
+
+* [FEATURE] Ours: Seagate FARM log, with `--smartctl.farm-log` [#29](https://github.com/katbyte/smartctl_exporter/pull/29)
+* [FEATURE] Ours: `smartctl_device_zoned_info` shows a zoned (SMR) disk [#30](https://github.com/katbyte/smartctl_exporter/pull/30)
+* [BUGFIX] Ours: `smartctl_device_erc_seconds` (TLER) is now fed [#28](https://github.com/katbyte/smartctl_exporter/pull/28)
+* [CHANGE] Ours: SATA link events and SAS background scan named as upstream [422](https://github.com/prometheus-community/smartctl_exporter/pull/422) and upstream [421](https://github.com/prometheus-community/smartctl_exporter/pull/421) name them; repeats no longer fail the scrape [#27](https://github.com/katbyte/smartctl_exporter/pull/27)
+* [FEATURE] Ours: `smartctl_device_asleep` [#18](https://github.com/katbyte/smartctl_exporter/pull/18)
+
+## [0.15.0-kt.6](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.6) / 2026-10-27
+
+* [FEATURE] Ours: `--smartctl.device-exclude-model` [#17](https://github.com/katbyte/smartctl_exporter/pull/17)
+
+## [0.15.0-kt.5](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.5) / 2026-10-27
+
+* [FEATURE] Ours: SATA temperature extremes, link events and device statistics [#16](https://github.com/katbyte/smartctl_exporter/pull/16)
+
+## [0.15.0-kt.4](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.4) / 2026-10-27
+
+* [BUGFIX] Ours: a SAS disk keeps its current temperature [#15](https://github.com/katbyte/smartctl_exporter/pull/15)
+
+## [0.15.0-kt.3](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.3) / 2026-10-26
+
+* [FEATURE] Ours: SAS command counts, temperature highs and lows, rated cycles, error corrections, background scans and long self-test time [#14](https://github.com/katbyte/smartctl_exporter/pull/14)
+* [BUGFIX] Ours: a missing capacity is left off [#13](https://github.com/katbyte/smartctl_exporter/pull/13)
+
+## [0.15.0-kt.2](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.2) / 2026-10-26
+
+* [FEATURE] Ours: NVMe busy time, command counts, temperature sensors and namespace use [#6](https://github.com/katbyte/smartctl_exporter/pull/6)
+* [FEATURE] Ours: NVMe unsafe shutdowns and time over temperature [#11](https://github.com/katbyte/smartctl_exporter/pull/11)
+* [FEATURE] Ours: SAS head parks, link speed and link errors [#8](https://github.com/katbyte/smartctl_exporter/pull/8)
+* [BUGFIX] Ours: a disk is kept when one of its logs fails [#12](https://github.com/katbyte/smartctl_exporter/pull/12)
+* [BUGFIX] Ours: a missing block size is left off [#10](https://github.com/katbyte/smartctl_exporter/pull/10)
+* [BUGFIX] Ours: Mac disk names [#7](https://github.com/katbyte/smartctl_exporter/pull/7)
+* [BUGFIX] Ours: every carried reading is declared, and checked against each saved disk [#9](https://github.com/katbyte/smartctl_exporter/pull/9)
+
+## [0.15.0-kt.1](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.1) / 2026-10-21
+
+First release, on upstream's master of 2026-10-14 ([952076d](https://github.com/prometheus-community/smartctl_exporter/commit/952076d)), three commits past their 0.15.0.
+
+* [FEATURE] Upstream pull: `--smartctl.timeout` and `smartctl_device_scrape_success` [#2](https://github.com/katbyte/smartctl_exporter/pull/2), upstream [402](https://github.com/prometheus-community/smartctl_exporter/pull/402)
+* [BUGFIX] Upstream pull: missing SCSI readings declared [#3](https://github.com/katbyte/smartctl_exporter/pull/3), upstream [397](https://github.com/prometheus-community/smartctl_exporter/pull/397)
+* [FEATURE] Upstream pull: NVMe backup failed [#4](https://github.com/katbyte/smartctl_exporter/pull/4), upstream [293](https://github.com/prometheus-community/smartctl_exporter/pull/293)
+* [FEATURE] Upstream pull: self-tests [#5](https://github.com/katbyte/smartctl_exporter/pull/5), upstream [389](https://github.com/prometheus-community/smartctl_exporter/pull/389)
+* [CHANGE] Ours: release builds as a `ghcr.io/katbyte/smartctl_exporter` image, a Homebrew formula and a release page [#1](https://github.com/katbyte/smartctl_exporter/pull/1)
+
+# Upstream
 
 ## 0.15.0 / 2026-09-01
 
