@@ -101,6 +101,7 @@ func (smart *SMARTctl) Collect() {
 	smart.mineDeviceErrorLog()
 	smart.mineDeviceSelfTestLog()
 	smart.mineDeviceERC()
+	smart.mineDeviceZoned()
 	smart.mineSATAPhyEvents()
 	smart.mineTemperatureLimitCounts()
 	smart.mineFarmLog()
@@ -737,6 +738,23 @@ func (smart *SMARTctl) mineDeviceERC() {
 			ercType,
 		)
 	}
+}
+
+// mineDeviceZoned sends how a disk says its zones are managed, which is how an SMR disk shows itself. A disk that says nothing has none: most such
+// disks are not SMR, but many drive-managed SMR disks do not say so either.
+func (smart *SMARTctl) mineDeviceZoned() {
+	capabilities := smart.json.Get("zoned_device.capabilities").String()
+	if smart.json.Get("scsi_host_aware_zoned_block_capable").Bool() {
+		capabilities = "host_aware"
+	}
+	if smart.json.Get("scsi_device_managed_zoned_block_capable").Bool() {
+		capabilities = "device_managed"
+	}
+	if capabilities == "" {
+		return
+	}
+
+	smart.ch <- prometheus.MustNewConstMetric(metricDeviceZonedInfo, prometheus.GaugeValue, 1, smart.device.device, capabilities)
 }
 
 // mineSATAPhyEvents sends the events the disk has counted on its SATA link, such as CRC errors and resets, by the counter's id and smartctl's name for it.
