@@ -103,6 +103,7 @@ func (smart *SMARTctl) Collect() {
 	smart.mineDeviceERC()
 	smart.mineSATAPhyEvents()
 	smart.mineTemperatureLimitCounts()
+	smart.mineFarmLog()
 	smart.mineSmartStatus()
 
 	if smart.device.interfaceType == "nvme" || smart.device.protocol == "NVMe" {

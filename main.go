@@ -103,6 +103,29 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricDeviceSATAPhyEvents
 	ch <- metricDeviceTemperatureOverLimitCount
 	ch <- metricDeviceTemperatureUnderLimitCount
+	ch <- metricDeviceFarmPowerOnSeconds
+	ch <- metricDeviceFarmHeadFlightSeconds
+	ch <- metricDeviceFarmHeadLoadEvents
+	ch <- metricDeviceFarmPowerCycleCount
+	ch <- metricDeviceFarmWorkloadReadCommands
+	ch <- metricDeviceFarmWorkloadWriteCommands
+	ch <- metricDeviceFarmWorkloadLogicalSectorsRead
+	ch <- metricDeviceFarmWorkloadLogicalSectorsWritten
+	ch <- metricDeviceFarmErrorUnrecoverableRead
+	ch <- metricDeviceFarmErrorUnrecoverableWrite
+	ch <- metricDeviceFarmErrorReallocatedSectors
+	ch <- metricDeviceFarmErrorReallocatedCandidates
+	ch <- metricDeviceFarmErrorCRCErrors
+	ch <- metricDeviceFarmErrorCommandTimeouts
+	ch <- metricDeviceFarmEnvironment12V
+	ch <- metricDeviceFarmEnvironment5V
+	ch <- metricDeviceFarmReliabilityHighPriorityUnloads
+	ch <- metricDeviceFarmReliabilityHeliumPressureTrip
+	ch <- metricDeviceFarmErrorUnrecoverableByHead
+	ch <- metricDeviceFarmReliabilityReallocatedByHead
+	ch <- metricDeviceFarmReliabilityCandidatesByHead
+	ch <- metricDeviceFarmReliabilitySkipWriteByHead
+	ch <- metricDeviceFarmReliabilityMRHeadResistanceHead
 	ch <- metricSCSIGrownDefectList
 	ch <- metricSCSIUsedEnduranceIndicator
 	ch <- metricSCSILoadUnloadCycles
@@ -227,6 +250,7 @@ var (
 	smartctlPowerModeCheck = kingpin.Flag("smartctl.powermode-check",
 		"Whether or not to check powermode before fetching data",
 	).Default("standby").String()
+	smartctlFarmLog = kingpin.Flag("smartctl.farm-log", "Read the FARM log of Seagate SATA disks, which keeps their true hours and has figures for each head. Needs smartctl 7.4 or newer").Default("false").Bool()
 )
 
 // scanDevices uses smartctl to gather the list of available devices.
