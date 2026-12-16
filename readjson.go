@@ -20,8 +20,10 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tidwall/gjson"
@@ -115,21 +117,66 @@ var deviceScrapeOk sync.Map
 func scrapeFailed(device Device) {
 	jsonCache.Delete(device)
 	deviceScrapeOk.Store(device, false)
-	deviceAsleep.Delete(device)
+	deviceStateCode.Delete(device)
 }
 
-// Whether each device was asleep at its last read: true while smartctl only says the disk is spun down, false once it gives readings again.
-// Nothing is kept for a device whose read failed, since a disk that did not answer is not known to be either.
-var deviceAsleep sync.Map
+// The power state code each device gave at its last read: what the disk said it was doing just before smartctl went on to read it, or left it asleep.
+// Nothing is kept for a device whose read failed, or that gives no code, as a SAS or NVMe disk does not. Kept only with --smartctl.device-state-code.
+var deviceStateCode sync.Map
 
-// saysAsleep is whether smartctl left the disk alone because it is spun down: that is its exit status 2 with no error in the answer.
-func saysAsleep(json gjson.Result) bool {
-	return json.Get("smartctl.exit_status").Int()&(1<<1) != 0
+// keepStateCode remembers the power state code in one smartctl answer, and forgets the device's last one when the answer has none.
+func keepStateCode(device Device, json gjson.Result) {
+	if !*smartctlDeviceStateCode {
+		return
+	}
+
+	code := json.Get("power_mode.ata_value")
+	if !code.Exists() {
+		deviceStateCode.Delete(device)
+		return
+	}
+
+	deviceStateCode.Store(device, code.Float())
 }
 
 // Get json from smartctl and parse it
 func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	defer wg.Done()
+
+	// The device stays in flight until this read is over and every smartctl it started has really exited.
+	var pending atomic.Int32
+	pending.Store(1)
+	release := func() {
+		if pending.Add(-1) == 0 {
+			inFlight.Delete(device)
+		}
+	}
+	defer release()
+
+	// With --smartctl.prevent-reads-when the disk is first asked only who it is, which gives its state code without disturbing it.
+	// The full read would bring a slowed disk back to speed, so at a code the flag names it is left alone, with its last readings kept.
+	stateKnown := false
+	if len(*smartctlPreventReadsWhen) > 0 {
+		pending.Add(1)
+		info, answered := readDeviceInfo(logger, device, release)
+		if !answered {
+			scrapeFailed(device)
+			return
+		}
+
+		if code := info.Get("power_mode.ata_value"); code.Exists() {
+			keepStateCode(device, info)
+			stateKnown = true
+
+			// A disk smartctl has just left in standby would only be left there again by the full read, so that is not run.
+			inStandby := info.Get("smartctl.exit_status").Int()&(1<<1) != 0 && jsonIsOk(logger, info)
+			if inStandby || slices.Contains(*smartctlPreventReadsWhen, int(code.Int())) {
+				logger.Debug("Leaving device alone", "device", device, "state_code", code.Int())
+				return
+			}
+		}
+	}
+
 	start := time.Now()
 	var smartctlArgs = []string{"--json", "--info", "--health", "--attributes", "--capabilities", "--tolerance=verypermissive", "--nocheck=" + *smartctlPowerModeCheck, "--format=brief", "--log=error", "--log=selftest", "--log=sasphy", "--log=envrep", "--log=background", "--log=genstats", "--log=scttempsts", "--log=sataphy", "--log=devstat", "--log=scterc", "--device=" + device.Type, device.Name}
 
@@ -138,7 +185,8 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	}
 
 	logger.Debug("Calling smartctl with args", "args", strings.Join(smartctlArgs, " "))
-	out, err := runSmartctl(smartctlArgs, func() { inFlight.Delete(device) })
+	pending.Add(1)
+	out, err := runSmartctl(smartctlArgs, release)
 	if err != nil {
 		logger.Warn("S.M.A.R.T. output reading", "err", err, "device", device)
 		if _, isExit := errors.AsType[*exec.ExitError](err); !isExit {
@@ -155,26 +203,35 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	if rcOk && jsonOk {
 		jsonCache.Store(device, JSONCache{JSON: json, LastCollect: time.Now()})
 		deviceScrapeOk.Store(device, true)
-		deviceAsleep.Store(device, false)
 	} else if !jsonOk {
 		scrapeFailed(device)
-	} else if saysAsleep(json) {
-		deviceAsleep.Store(device, true)
+		return
 	}
 	// rc not ok without a json error is a device in standby/low-power mode: keep
 	// the previous state as before.
+
+	// The code from asking first is the one kept: by the time the full read asks, the first call may itself have changed the disk's state.
+	if !stateKnown {
+		keepStateCode(device, json)
+	}
+}
+
+// readDeviceInfo asks smartctl only who a device is, and returns its answer. A disk answers that as it is: one in standby stays there, and the
+// answer still carries its power state code. answered is false when smartctl could not run or timed out. onExit is as for runSmartctl.
+func readDeviceInfo(logger *slog.Logger, device Device, onExit func()) (json gjson.Result, answered bool) {
+	out, err := runSmartctl([]string{"--json", "--info", "--nocheck=" + *smartctlPowerModeCheck, "--device=" + device.Type, device.Name}, onExit)
+	if _, isExit := errors.AsType[*exec.ExitError](err); err != nil && !isExit {
+		logger.Warn("S.M.A.R.T. identity reading error", "err", err, "device", device)
+		return gjson.Result{}, false
+	}
+
+	return parseJSON(string(out)), true
 }
 
 // readDeviceModel asks smartctl only who a device is, and returns the model it reports: the model name of an ATA or NVMe device, the vendor and
 // product of a SCSI one. Empty when there was no answer, as from a disk left asleep.
 func readDeviceModel(logger *slog.Logger, device Device) string {
-	out, err := runSmartctl([]string{"--json", "--info", "--nocheck=" + *smartctlPowerModeCheck, "--device=" + device.Type, device.Name}, nil)
-	if _, isExit := errors.AsType[*exec.ExitError](err); err != nil && !isExit {
-		logger.Warn("S.M.A.R.T. identity reading error", "err", err, "device", device)
-		return ""
-	}
-
-	json := parseJSON(string(out))
+	json, _ := readDeviceInfo(logger, device, nil)
 	if model := json.Get("model_name"); model.Exists() {
 		return model.String()
 	}

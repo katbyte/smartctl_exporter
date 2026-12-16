@@ -10,7 +10,8 @@ Upstream's master of 2026-12-09 ([e044d2c](https://github.com/prometheus-communi
 * [FEATURE] Ours: `smartctl_device_zoned_info` shows a zoned (SMR) disk [#30](https://github.com/katbyte/smartctl_exporter/pull/30)
 * [BUGFIX] Ours: `smartctl_device_erc_seconds` (TLER) is now fed [#28](https://github.com/katbyte/smartctl_exporter/pull/28)
 * [CHANGE] Ours: SATA link events and SAS background scan named as upstream [422](https://github.com/prometheus-community/smartctl_exporter/pull/422) and upstream [421](https://github.com/prometheus-community/smartctl_exporter/pull/421) name them; repeats no longer fail the scrape [#27](https://github.com/katbyte/smartctl_exporter/pull/27)
-* [FEATURE] Ours: `smartctl_device_asleep` [#18](https://github.com/katbyte/smartctl_exporter/pull/18)
+* [CHANGE] Ours: `smartctl_device_state_code`, a disk's power state code, replaces `smartctl_device_asleep` from [#18](https://github.com/katbyte/smartctl_exporter/pull/18); turn on with `--smartctl.device-state-code` [#31](https://github.com/katbyte/smartctl_exporter/pull/31)
+* [FEATURE] Ours: `--smartctl.prevent-reads-when` leaves a disk alone at a given power state code [#31](https://github.com/katbyte/smartctl_exporter/pull/31)
 
 ## [0.15.0-kt.6](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.6) / 2026-10-27
 
