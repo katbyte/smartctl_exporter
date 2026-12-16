@@ -90,7 +90,7 @@ func (i *SMARTctlManagerCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- metricDeviceSmartStatus
 	ch <- metricDeviceExitStatus
 	ch <- metricDeviceScrapeSuccess
-	ch <- metricDeviceAsleep
+	ch <- metricDeviceStateCode
 	ch <- metricDeviceState
 	ch <- metricDeviceStatistics
 	ch <- metricDeviceErrorLogCount
@@ -176,12 +176,8 @@ func (i *SMARTctlManagerCollector) Collect(ch chan<- prometheus.Metric) {
 			ch <- prometheus.MustNewConstMetric(metricDeviceScrapeSuccess, prometheus.GaugeValue, success, device.Label)
 		}
 
-		if asleep, found := deviceAsleep.Load(device); found {
-			value := 0.0
-			if asleep.(bool) {
-				value = 1
-			}
-			ch <- prometheus.MustNewConstMetric(metricDeviceAsleep, prometheus.GaugeValue, value, device.Label)
+		if code, found := deviceStateCode.Load(device); found {
+			ch <- prometheus.MustNewConstMetric(metricDeviceStateCode, prometheus.GaugeValue, code.(float64), device.Label)
 		}
 
 		json := readData(i.logger, device)
@@ -251,7 +247,9 @@ var (
 	smartctlPowerModeCheck = kingpin.Flag("smartctl.powermode-check",
 		"Whether or not to check powermode before fetching data",
 	).Default("standby").String()
-	smartctlFarmLog = kingpin.Flag("smartctl.farm-log", "Read the FARM log of Seagate SATA disks, which keeps their true hours and has figures for each head. Needs smartctl 7.4 or newer").Default("false").Bool()
+	smartctlFarmLog          = kingpin.Flag("smartctl.farm-log", "Read the FARM log of Seagate SATA disks, which keeps their true hours and has figures for each head. Needs smartctl 7.4 or newer").Default("false").Bool()
+	smartctlPreventReadsWhen = kingpin.Flag("smartctl.prevent-reads-when", "Power state code at which a disk is left alone and keeps its last readings, as a disk in standby is. 131 is a disk that has slowed its platters. Needs smartctl 7.5 or newer (repeatable)").Ints()
+	smartctlDeviceStateCode  = kingpin.Flag("smartctl.device-state-code", "Report each disk's power state code as smartctl_device_state_code. Needs smartctl 7.5 or newer, and only SATA disks give one").Default("false").Bool()
 )
 
 // scanDevices uses smartctl to gather the list of available devices.
