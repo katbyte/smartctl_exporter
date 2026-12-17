@@ -118,6 +118,22 @@ func scrapeFailed(device Device) {
 	jsonCache.Delete(device)
 	deviceScrapeOk.Store(device, false)
 	deviceStateCode.Delete(device)
+	deviceLeftAlone.Delete(device)
+}
+
+// When each device was last left as it was: held back by --smartctl.prevent-reads-when, or asleep when smartctl went to read it. Such a read saves no
+// readings, so without this the disk would be asked again at every scrape, and warned about for as long as it has none. Forgotten at its next full read.
+var deviceLeftAlone sync.Map
+
+// dueForRead is whether it is time to ask a device again: it has no readings or they are older than --smartctl.interval, and it was not left alone
+// within that time.
+func dueForRead(device Device) bool {
+	if left, found := deviceLeftAlone.Load(device); found && time.Now().Before(left.(time.Time).Add(*smartctlInterval)) {
+		return false
+	}
+
+	last, cached := jsonCache.Load(device)
+	return !cached || time.Now().After(last.(JSONCache).LastCollect.Add(*smartctlInterval))
 }
 
 // The power state code each device gave at its last read: what the disk said it was doing just before smartctl went on to read it, or left it asleep.
@@ -172,6 +188,7 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 			inStandby := info.Get("smartctl.exit_status").Int()&(1<<1) != 0 && jsonIsOk(logger, info)
 			if inStandby || slices.Contains(*smartctlPreventReadsWhen, int(code.Int())) {
 				logger.Debug("Leaving device alone", "device", device, "state_code", code.Int())
+				deviceLeftAlone.Store(device, time.Now())
 				return
 			}
 		}
@@ -203,12 +220,15 @@ func readSMARTctl(logger *slog.Logger, device Device, wg *sync.WaitGroup) {
 	if rcOk && jsonOk {
 		jsonCache.Store(device, JSONCache{JSON: json, LastCollect: time.Now()})
 		deviceScrapeOk.Store(device, true)
+		deviceLeftAlone.Delete(device)
 	} else if !jsonOk {
 		scrapeFailed(device)
 		return
+	} else {
+		// rc not ok without a json error is a device in standby/low-power mode: keep
+		// the previous state as before.
+		deviceLeftAlone.Store(device, time.Now())
 	}
-	// rc not ok without a json error is a device in standby/low-power mode: keep
-	// the previous state as before.
 
 	// The code from asking first is the one kept: by the time the full read asks, the first call may itself have changed the disk's state.
 	if !stateKnown {
@@ -267,8 +287,7 @@ func refreshAllDevices(logger *slog.Logger, devices []Device) {
 
 	var wg sync.WaitGroup
 	for _, device := range devices {
-		cacheValue, cacheOk := jsonCache.Load(device)
-		if !cacheOk || time.Now().After(cacheValue.(JSONCache).LastCollect.Add(*smartctlInterval)) {
+		if dueForRead(device) {
 			// Do not start another smartctl while the previous one is still stuck.
 			if _, running := inFlight.LoadOrStore(device, struct{}{}); running {
 				logger.Debug("smartctl still running, skipping", "device", device)
@@ -291,6 +310,8 @@ func readData(logger *slog.Logger, device Device) gjson.Result {
 		// A failed read was already logged and its cache dropped.
 		if ok, failed := deviceScrapeOk.Load(device); failed && !ok.(bool) {
 			logger.Debug("no data for device, last read failed", "device", device)
+		} else if _, left := deviceLeftAlone.Load(device); left {
+			logger.Debug("no data for device yet, it has been left alone", "device", device)
 		} else {
 			logger.Warn("device not found", "device", device)
 		}
