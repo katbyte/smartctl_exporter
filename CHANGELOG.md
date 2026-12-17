@@ -2,6 +2,10 @@
 
 Releases of [katbyte/smartctl_exporter](https://github.com/katbyte/smartctl_exporter), tagged `v<upstream version>-kt.<n>`. Each is upstream's master of the day plus the changes listed. "Ours" was written here; "upstream pull" is an open upstream pull request copied in before they merged it.
 
+## [0.15.0-kt.7.1](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.7.1) / 2026-12-16
+
+* [BUGFIX] Ours: a sleeping disk is asked once per `--smartctl.interval`, not at every scrape, and no longer logs "device not found" [0afd3fe](https://github.com/katbyte/smartctl_exporter/commit/0afd3fe)
+
 ## [0.15.0-kt.7](https://github.com/katbyte/smartctl_exporter/releases/tag/v0.15.0-kt.7) / 2026-12-15
 
 Upstream's master of 2026-12-09 ([e044d2c](https://github.com/prometheus-community/smartctl_exporter/commit/e044d2c)) merged in by [#19](https://github.com/katbyte/smartctl_exporter/pull/19): build files only.
